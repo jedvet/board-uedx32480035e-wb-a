@@ -1,0 +1,46 @@
+# West manifest for the VIEWE UEDX32480035E-WB-A board support workspace.
+#
+# Topology T2 (star, application/board repo is the manifest repository):
+# this repository is the manifest repo, and Zephyr is pulled in as a project
+# beneath it. Contrast with T1, where the zephyr repository itself is the
+# manifest repo.
+#
+#   zephyrproject/                 <- west topdir
+#   |-- .west/config               manifest.path = board-uedx32480035e-wb-a
+#   |-- board-uedx32480035e-wb-a/  <- THIS repo (manifest repo + board root)
+#   |-- zephyr/                    project, imported below
+#   |-- modules/                   projects, via zephyr's own manifest import
+#   |-- bootloader/
+#   `-- tools/
+#
+# Because this repo also carries zephyr/module.yml with board_root, west
+# registers it as a Zephyr module and the board is found with no BOARD_ROOT
+# flag and no ZEPHYR_EXTRA_MODULES.
+
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      # Pinned to the commit currently checked out in this workspace: Zephyr
+      # v4.4.0 plus three local commits (v4.4.0-3-g31b272f0e43) carrying the
+      # in-tree board port this repo replaces, and the local sdhc_esp32 patch.
+      #
+      # WARNING: this SHA is a LOCAL commit -- it does not exist on the remote
+      # above, so `west update` cannot fetch it. See README "Updating" before
+      # running west update. Changing this to a tag (e.g. v4.4.0) will move the
+      # zephyr checkout and drop the sdhc_esp32 patch that SD card reads on
+      # this board depend on -- reapply patches/ afterwards.
+      revision: 31b272f0e4317c103995d5cd5c044d7a2e1e57b4
+      # Import zephyr's own manifest so its module set (hal_espressif, cmsis,
+      # lvgl, fatfs, ...) comes along. hal_espressif is required for the
+      # ESP32-S3 SoC support and the Wi-Fi/BT blobs; lvgl and fatfs are used
+      # by the applications. Narrow this to an import: name-allowlist: if the
+      # full set ever becomes too heavy.
+      import: true
+
+  self:
+    path: board-uedx32480035e-wb-a

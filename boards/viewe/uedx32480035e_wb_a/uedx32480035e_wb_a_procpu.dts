@@ -1,0 +1,264 @@
+/*
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/dts-v1/;
+
+#include <espressif/esp32s3/esp32s3_wroom_n16r8.dtsi>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <zephyr/dt-bindings/led/led.h>
+#include <zephyr/dt-bindings/led/worldsemi_ws2812c.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+#include <espressif/partitions_0x0_amp_16M.dtsi>
+#include "uedx32480035e_wb_a-pinctrl.dtsi"
+
+/ {
+	model = "VIEWE UEDX32480035E-WB-A PROCPU";
+	compatible = "viewe,uedx32480035e-wb-a";
+
+	aliases {
+		i2c-0 = &i2c0;
+		watchdog0 = &wdt0;
+		uart-0 = &uart0;
+		sw0 = &button0;
+		led-strip = &rgb_led;
+		pwm-led0 = &buzzer_pwm;
+	};
+
+	chosen {
+		zephyr,sram = &sram1;
+		zephyr,console = &usb_serial;
+		zephyr,shell-uart = &usb_serial;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &slot0_partition;
+		zephyr,bt-hci = &esp32_bt_hci;
+		zephyr,display = &st7796s;
+		zephyr,touch = &chsc6x;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		button0: button_0 {
+			gpios = <&gpio0 0 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "BOOT Button";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+
+	lcd_backlight_en {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd_backlight_enable";
+		enable-gpios = <&gpio0 13 GPIO_ACTIVE_HIGH>;  /* IO13-BL-EN */
+		regulator-boot-on;
+	};
+
+	pwmleds {
+		compatible = "pwm-leds";
+
+		buzzer_pwm: pwm_led_0 {
+			label = "Buzzer";
+			pwms = <&ledc0 0 PWM_HZ(2700) PWM_POLARITY_NORMAL>;
+		};
+	};
+
+	mipi_dbi {
+		compatible = "zephyr,mipi-dbi-spi";
+		status = "okay";
+		spi-dev = <&spi2>;
+		dc-gpios = <&gpio1 9 GPIO_ACTIVE_HIGH>;    /* IO41 - LCD-RS */
+		reset-gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;  /* IO39 - LCD-RST */
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		st7796s: st7796s@0 {
+			/*
+			 * The panel is labeled ST7365P by Viewe, but the
+			 * register map (0xF0 CSCON unlock 0xC3/0x96, 0xB4/B7/
+			 * C0/C1/C5/E8/E0/E1) matches Sitronix ST7796S. Init
+			 * values below come from the vendor Arduino/ESP-IDF
+			 * driver at BOARD_VIEWE_UEDX32480035E_WB_A.h.
+			 */
+			compatible = "sitronix,st7796s";
+			reg = <0>;
+			mipi-max-frequency = <40000000>;
+			width = <320>;
+			height = <480>;
+
+			/* MADCTL: MX (mirror-x) | BGR = 0x40 | 0x08 = 0x48 */
+			madctl = <0x48>;
+
+			/* 0x21 INVON: vendor enables display inversion */
+			color-invert;
+
+			/* 0xC0 PWR1: vendor writes 0x80,0x04 (default: 0x80,0x25) */
+			pwr1 = [80 04];
+
+			/* 0xC5 VCMPCTL: vendor writes 0xA7 then 0x16 (last wins) */
+			vcmpctl = <0x16>;
+
+			/* 0xE8 DOCA */
+			doca = [40 8A 00 00 29 19 A5 33];
+
+			/* 0xE0 PGC (positive gamma) */
+			pgc = [F0 19 20 10 11 0A 46 44 57 09 1A 1B 2A 2D];
+
+			/* 0xE1 NGC (negative gamma) */
+			ngc = [F0 12 1A 0A 0C 18 45 44 56 3F 15 11 24 26];
+		};
+	};
+};
+
+&usb_serial {
+	status = "okay";
+};
+
+&uart0 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-names = "default";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+
+	/*
+	 * IM0/IM1 select the ST7796S MCU interface mode.
+	 * The 3.5" panel strap code (per schematic) is 111, so both are HIGH.
+	 * (The 2.8" board uses code 110: IM0=low, IM1=high.)
+	 */
+	lcd-im0-hog {
+		gpio-hog;
+		gpios = <15 GPIO_ACTIVE_HIGH>;  /* IO47 - IM0 */
+		output-high;
+	};
+
+	lcd-im1-hog {
+		gpio-hog;
+		gpios = <16 GPIO_ACTIVE_HIGH>;  /* IO48 - IM1 */
+		output-high;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_FAST>;
+	pinctrl-0 = <&i2c0_default>;
+	pinctrl-names = "default";
+
+	chsc6x: chsc6540@2e {
+		compatible = "chipsemi,chsc6540";
+		reg = <0x2e>;
+		irq-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+		screen-width = <320>;
+		screen-height = <480>;
+	};
+};
+
+&spi2 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+	pinctrl-0 = <&spim2_default>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpio1 10 GPIO_ACTIVE_LOW>; /* IO42 - LCD-CSB */
+};
+
+&spi3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+	line-idle-low;
+	pinctrl-0 = <&spim3_ws2812_led>;
+	pinctrl-names = "default";
+
+	rgb_led: ws2812@0 {
+		compatible = "worldsemi,ws2812-spi";
+		reg = <0>;
+		spi-max-frequency = <WS2812C_SPI_FREQ>;
+		chain-length = <1>;
+		color-mapping = <LED_COLOR_ID_GREEN>,
+				<LED_COLOR_ID_RED>,
+				<LED_COLOR_ID_BLUE>;
+		spi-one-frame = <WS2812C_ONE_FRAME>;
+		spi-zero-frame = <WS2812C_ZERO_FRAME>;
+	};
+};
+
+&i2s0 {
+	status = "okay";
+	pinctrl-0 = <&i2s0_default>;
+	pinctrl-names = "default";
+};
+
+&sdhc {
+	status = "okay";
+};
+
+&sdhc1 {
+	status = "okay";
+	pinctrl-0 = <&sdhc1_default>;
+	pinctrl-names = "default";
+	bus-width = <4>;
+
+	sdmmc {
+		compatible = "zephyr,sdmmc-disk";
+		disk-name = "SD";
+		status = "okay";
+	};
+};
+
+&ledc0 {
+	pinctrl-0 = <&ledc0_default>;
+	pinctrl-names = "default";
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel0@0 {
+		reg = <0x0>;
+		timer = <0>;
+	};
+};
+
+&timer0 {
+	status = "disabled";
+};
+
+&timer1 {
+	status = "disabled";
+};
+
+&timer2 {
+	status = "disabled";
+};
+
+&timer3 {
+	status = "disabled";
+};
+
+&wdt0 {
+	status = "okay";
+};
+
+&trng0 {
+	status = "okay";
+};
+
+&esp32_bt_hci {
+	status = "okay";
+};
+
+&wifi {
+	status = "okay";
+};
+
+zephyr_udc0: &usb_otg {
+	status = "okay";
+};

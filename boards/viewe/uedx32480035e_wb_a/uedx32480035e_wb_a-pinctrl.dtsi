@@ -1,0 +1,77 @@
+/*
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pinctrl/esp-pinctrl-common.h>
+#include <zephyr/dt-bindings/pinctrl/esp32s3-pinctrl.h>
+#include <zephyr/dt-bindings/pinctrl/esp32s3-gpio-sigmap.h>
+
+&pinctrl {
+	uart0_default: uart0_default {
+		group1 {
+			pinmux = <UART0_TX_GPIO43>;
+			output-high;
+		};
+
+		group2 {
+			pinmux = <UART0_RX_GPIO44>;
+			bias-pull-up;
+		};
+	};
+
+	i2c0_default: i2c0_default {
+		group1 {
+			pinmux = <I2C0_SDA_GPIO1>,
+				 <I2C0_SCL_GPIO3>;
+			bias-pull-up;
+			drive-open-drain;
+			output-high;
+		};
+	};
+
+	spim2_default: spim2_default {
+		group1 {
+			pinmux = <SPIM2_SCLK_GPIO40>;  /* IO40 - LCD-SCL */
+		};
+
+		group2 {
+			pinmux = <SPIM2_MOSI_GPIO45>;  /* IO45 - LCD-SDI */
+			output-low;
+		};
+	};
+
+	spim3_ws2812_led: spim3_ws2812_led {
+		group1 {
+			pinmux = <SPIM3_MOSI_GPIO0>;  /* IO0-RGB-LED */
+			output-low;
+		};
+	};
+
+	ledc0_default: ledc0_default {
+		group1 {
+			pinmux = <LEDC_CH0_GPIO38>;  /* IO38 - buzzer */
+			output-enable;
+		};
+	};
+
+	i2s0_default: i2s0_default {
+		group1 {
+			pinmux = <I2S0_O_BCK_GPIO5>,   /* IO5 - BCLK  */
+				 <I2S0_O_WS_GPIO6>,    /* IO6 - LRCLK */
+				 <I2S0_O_SD_GPIO7>;    /* IO7 - DOUT  */
+		};
+	};
+
+	sdhc1_default: sdhc1_default {
+		group1 {
+			pinmux = <SDHC1_CLKOUT_GPIO14>,  /* IO14 - SD CLK  */
+				 <SDHC1_CMD_GPIO17>,     /* IO17 - SD CMD  */
+				 <SDHC1_DATA0_GPIO16>,   /* IO16 - SD DAT0 */
+				 <SDHC1_DATA1_GPIO18>,   /* IO18 - SD DAT1 */
+				 <SDHC1_DATA2_GPIO15>,   /* IO15 - SD DAT2 */
+				 <SDHC1_DATA3_GPIO21>;   /* IO21 - SD DAT3 */
+			bias-pull-up;
+		};
+	};
+};

@@ -1,0 +1,70 @@
+diff --git a/drivers/sdhc/sdhc_esp32.c b/drivers/sdhc/sdhc_esp32.c
+index 01277a14536..154d5edd1be 100644
+--- a/drivers/sdhc/sdhc_esp32.c
++++ b/drivers/sdhc/sdhc_esp32.c
+@@ -602,6 +602,12 @@ static sdmmc_hw_cmd_t make_hw_cmd(struct sdmmc_command *cmd)
+ 	return res;
+ }
+ 
++/* DMA bounce buffer for transfers where the caller's buffer is not DMA-capable.
++ * 4096 bytes handles up to 8 sectors per transaction — covers typical FatFs reads.
++ */
++#define SDMMC_BOUNCE_BUF_SIZE 4096
++static uint8_t __aligned(4) s_bounce_buf[SDMMC_BOUNCE_BUF_SIZE];
++
+ static int sdmmc_host_do_transaction(const struct device *dev, int slot,
+ 				     struct sdmmc_command *cmdinfo)
+ {
+@@ -609,6 +615,8 @@ static int sdmmc_host_do_transaction(const struct device *dev, int slot,
+ 	struct sdhc_esp32_data *data = dev->data;
+ 	sdmmc_dev_t *sdio_hw = (sdmmc_dev_t *)cfg->sdio_hw;
+ 	int ret;
++	bool using_bounce = false;
++	void *orig_data = NULL;
+ 
+ 	if (k_mutex_lock(&data->s_request_mutex, K_FOREVER) != 0) {
+ 		return ESP_ERR_NO_MEM;
+@@ -629,9 +637,23 @@ static int sdmmc_host_do_transaction(const struct device *dev, int slot,
+ 		}
+ 
+ 		if ((((intptr_t)cmdinfo->data % 4) != 0) || !esp_ptr_dma_capable(cmdinfo->data)) {
+-			LOG_DBG("%s: buffer %p can not be used for DMA", __func__, cmdinfo->data);
+-			ret = ESP_ERR_INVALID_ARG;
+-			goto out;
++			/* Use bounce buffer for non-DMA-capable addresses */
++			if (cmdinfo->datalen > SDMMC_BOUNCE_BUF_SIZE) {
++				LOG_ERR("%s: buffer %p not DMA-capable and too large (%d > %d)",
++					__func__, cmdinfo->data, cmdinfo->datalen,
++					SDMMC_BOUNCE_BUF_SIZE);
++				ret = ESP_ERR_INVALID_ARG;
++				goto out;
++			}
++			LOG_DBG("%s: using bounce buffer for %p (%d bytes)",
++				__func__, cmdinfo->data, cmdinfo->datalen);
++			orig_data = cmdinfo->data;
++			using_bounce = true;
++			/* For writes, copy data into bounce buffer */
++			if ((cmdinfo->flags & SCF_CMD_READ) == 0) {
++				memcpy(s_bounce_buf, orig_data, cmdinfo->datalen);
++			}
++			cmdinfo->data = s_bounce_buf;
+ 		}
+ 
+ 		/* this clears "owned by IDMAC" bits */
+@@ -681,6 +703,16 @@ static int sdmmc_host_do_transaction(const struct device *dev, int slot,
+ 		}
+ 	}
+ 
++	/* For reads, copy bounce buffer back to original buffer */
++	if (using_bounce && ret == ESP_OK && cmdinfo->error == ESP_OK &&
++	    (cmdinfo->flags & SCF_CMD_READ)) {
++		memcpy(orig_data, s_bounce_buf, cmdinfo->datalen);
++	}
++
++	if (using_bounce) {
++		cmdinfo->data = orig_data;
++	}
++
+ 	data->s_is_app_cmd = (ret == ESP_OK && cmdinfo->opcode == SD_APP_CMD);
+ 
+ out:
